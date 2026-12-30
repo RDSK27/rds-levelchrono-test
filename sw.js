@@ -1,5 +1,5 @@
 /* RDS Level Chrono - Service Worker */
-var CACHE = 'levelchrono-v12';
+var CACHE = 'levelchrono-v13';
 var ASSETS = [
   './',
   './index.html',

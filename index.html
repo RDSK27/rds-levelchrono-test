@@ -256,7 +256,7 @@ if('serviceWorker' in navigator){
   #game .stat .v{font-variant-numeric:tabular-nums;} #game .stat #st3{color:#777;}
   .ts-msg{position:absolute;left:50%;top:6px;transform:translateX(-50%);z-index:4;max-width:96%;padding:7px 12px;border-radius:6px;background:rgba(0,0,0,.85);color:#fff;font:900 13px Arial,sans-serif;text-align:center;pointer-events:none;opacity:0;} .ts-msg.on{opacity:1;}
   .ts-help{position:absolute;inset:0;z-index:6;display:none;flex-direction:column;background:#fff;overflow-y:auto;padding:4px 10px;box-sizing:border-box;touch-action:pan-y;color:#111;font-family:Arial,sans-serif;} .ts-help.on{display:flex;}
-  #game .game-body{position:relative;} #swHelpT{margin-top:auto;} .ts-help h2{text-align:center;color:#b03020;font-size:20px;margin-bottom:12px;}
+  #game .game-body{position:relative;touch-action:manipulation;} #swHelpT{margin-top:auto;} .ts-help h2{text-align:center;color:#b03020;font-size:20px;margin-bottom:12px;}
   .ts-help ol{margin:0 auto;padding-left:24px;max-width:460px;font-size:16px;line-height:1.32;} .ts-help li{margin-bottom:10px;} .ts-help li::marker{font-weight:900;color:#b03020;}
   .ts-go{flex:none;margin:12px auto auto;padding:14px 36px;border:0;border-radius:6px;background:#b03020;color:#fff;font:900 15px Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}
   @media (min-width:700px){.ts-help ol{font-size:21px;} .ts-help h2{font-size:28px;} .ts-go{font-size:19px;padding:17px 48px;}}
@@ -408,7 +408,7 @@ if('serviceWorker' in navigator){
           <button class="start-btn rank-btn" ontouchend="event.stopPropagation();" onclick="showRanking()" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button>
         </div>
       </div>
-  <div class="app-ver" style="margin-top:6px;padding-top:0;">v12</div>
+  <div class="app-ver" style="margin-top:6px;padding-top:0;">v13</div>
   <div id="user-name-bar" style="margin-top:8px;">
     <div style="display:flex;width:200px;gap:0;margin:0 auto;">
       <input id="user-ini-input" type="text" maxlength="3" placeholder="INI"
@@ -845,6 +845,7 @@ function drawDial(c,L,t,o){
 /* ---------- tablero: una partida. cb: hud(), say(titulo, texto, mal), big(tipo, ...) = mensaje grande del centro: 'fallo', 'nivel', 'tiempo', 'anulada' u 'off', hit(ms), miss(motivo, ms), level(N), end(anulada) ----------
    o.flip: girado 180 grados (x2). o.nonstop: el reloj no se para nunca (x2: los dos comparten el tiempo). */
 const word=v=>Math.round(v)===0?'exacto':v>0?'tarde':'pronto';
+const MSG_ARRANQUE=.3;   /* s */
 const MSG_NIVEL=900, MSG_REGLA=6000, MSG_TOQUE=250;   /* ms: numero de nivel, regla nueva y margen antes de aceptar el toque que los quita. Igual en Level Circles */
 function Board(host,cb,o){
  this.host=host;this.cb=cb||{};this.o=o||{};this.cv=document.createElement('canvas');this.cv.className='sw-cv';host.innerHTML='';host.appendChild(this.cv);
@@ -853,6 +854,8 @@ function Board(host,cb,o){
  host.addEventListener('contextmenu',e=>e.preventDefault());
 }
 Board.prototype={
+ /* (31-12-2026, Rds) el toque vale en cualquier parte de la pantalla, no solo sobre la esfera: el = el recuadro grande que la contiene. Los botones siguen siendo botones */
+ zona(el){el.addEventListener('pointerdown',e=>{if(e.button||!this.raf||this.host.contains(e.target)||(e.target.closest&&e.target.closest('button,a,select,input,label')))return;if(e.cancelable)e.preventDefault();this.tap(e.timeStamp,false)})},
  /* deja preparado el nivel 1, sin poner en marcha el reloj */
  load(mode,T,from){this.stop();Object.assign(this,{mode,T,F:SW_FALLOS[mode],used:0,c0:null,max:0,fails:0,hits:[],passed:0,over:false,drop:false,fall:false,void:false,last:null,nw:null,up:false});this.set(from||1);this.call('big','off');this.draw()},
  /* entra: relevo del multi; ensena primero el numero de su nivel */
@@ -889,14 +892,14 @@ Board.prototype={
   return Math.hypot(x-g.x,y-g.y-SUBC*g.R*(this.L.pend?-1:1))<SUBR*g.R+8},
  tap(ts,sub){
   if(this.st==='end'||!this.raf||this.over)return;
-  const now=performance.now();this.press=now;if((this.st==='run'||this.st==='bad')&&this.left(now)<=0)return this.timeUp(now);if(!(ts<=now&&now-ts<150))ts=now;
+  const now=performance.now();this.press=now;if((this.st==='run'||this.st==='bad')&&this.left(now)<=0)return this.timeUp(now);if(!(ts<=now&&now-ts<1000))ts=now;   /* cuenta el instante del dedo, aunque el movil vaya retrasado */
   if(this.st==='wait')return now-this.at<MSG_TOQUE?undefined:this.begin(this.nw);
   if(this.st==='ok'){if(now-this.at<MSG_TOQUE||this.N>=MAX)return;clearTimeout(this.to);return this.next(this.N+1,true)}   /* margen: que el ultimo toque del nivel no quite el mensaje sin querer */
-  if(this.st==='bad'){if(now-this.at<450)return;if(this.fall){const n=Math.max(1,this.N-1);this.drop=false;this.at=now;
+  if(this.st==='bad'){if(now-this.at<MSG_TOQUE)return;if(this.fall){const n=Math.max(1,this.N-1);this.drop=false;this.at=now;
     if(n<this.N){if(news(n)&&!this.o.nonstop){this.used=this.T-this.left(now);this.c0=null}return this.next(n,false,MSG_REGLA)}   /* con el aviso, el reloj se para, como al subir */
     this.set(n)}return this.run(now)}
   if(this.st!=='run')return;
-  const t=(ts-this.t0)/1000;if(t<.3)return;
+  const t=Math.max(0,(ts-this.t0)/1000);
   const L=this.L,done=L.marks.filter(m=>m.done).length,num=turn(L,done),isT=m=>m.good&&!m.done&&(!L.order||m.num===num);
   const mine=m=>!!L.rings[m.ring].sub===!!sub,on=L.marks.filter(m=>mine(m)&&Math.abs(delta(L,m,t))<=m.hw).sort((p,q)=>isT(q)-isT(p)||Math.abs(delta(L,p,t))-Math.abs(delta(L,q,t)));
   const m=on[0];
@@ -907,6 +910,9 @@ Board.prototype={
     this.to=setTimeout(()=>{if(this.st!=='ok')return;if(this.N>=MAX){this.over=true;return this.finish()}this.next(this.N+1)},MSG_NIVEL)}
    else{this.say(Math.abs(Math.round(v))+' ms '+word(v),L.order?'Ahora el '+turn(L,done+1):left===1?'Falta 1':'Faltan '+left);this.call('hit',v,false)}
    return}
+  /* recien empezado el intento, un toque sobre la negra cuenta como siempre; si no acierta, no se castiga: puede ser el segundo golpe del toque que quito el mensaje.
+     Antes se perdian todos los toques de esos 0,3 s (Rds, 31-12-2026) */
+  if(t<MSG_ARRANQUE)return;
   if(m&&!m.good)return this.fail(t,'roja','Zona roja');
   if(m&&m.done)return this.fail(t,'repetida','Esa marca ya estaba hecha');
   if(m)return this.fail(t,'orden','Tocaba el '+num,'Has tocado el '+m.num+'.');
@@ -999,7 +1005,7 @@ function swIntro(){
 function swBoard(){
   if(S.board) return;
   S.board=new SW.Board($('grid'),{ hud:function(){ swHud(); }, big:function(t,a,b,c,d){ swBig($('grid').parentNode,t,a,b,c,d); }, say:swSay, hit:function(a,b){ swHit(a,b); }, miss:function(a,b){ swMiss(a,b); }, end:function(a){ swEnd(a); } });
-  $('swMsg').addEventListener('pointerdown', function(e){ if(e.button) return; if(e.cancelable) e.preventDefault(); S.board.tap(e.timeStamp,false); });   /* tocar debajo de la esfera tambien vale: el dedo no la tapa */
+  S.board.zona($('game'));   /* vale tocar en cualquier parte de la pantalla */
 }
 function swHud(){ var b=S.board; $('st1').textContent=b.N; $('st2').textContent=SW.mmss(b.left(performance.now())); rdsFallos($('swFallos'),b.lf,b.F); }
 function swBig(box,t,a,b,c,d){ if(t==='off') rdsMsgOff(box); else if(t==='fallo') rdsMsgFallo(box,a,b,c,d); else if(t==='nivel') rdsMsgNivel(box,a,b&&b[0],b&&b[1]); else rdsMsgTexto(box,t==='tiempo'?'Se acab&oacute; el tiempo':'Partida anulada'); }
@@ -1488,6 +1494,7 @@ function xBoards(){
   X.bd=[0,1].map(function(p){ return new SW.Board(xZone(p,'.x2-kb'), {hud:function(){ xHud(p); },
     say:function(b,s,bad){ var e=xZone(p,'.sw-xt span'); e.textContent=b; e.className=bad?'bad':''; },
     hit:function(ms,done){ swHit(ms,done); }, miss:swMiss, big:function(t,a,b,c,d){ swBig(xZone(p,'.x2-kb'),t,a,b,c,d); }, end:function(){ xDone(p); }}, {flip:p===1, nonstop:true}); });
+  X.bd.forEach(function(b,p){ b.zona($('x2z'+p)); });   /* cada jugador, en cualquier parte de su mitad */
 }
 function xReset(){ xClear(); X.games=[0,0]; X.gameNo=1; X.hist=[]; xPanelsOff(); xFlash(); xLightsOff(); }
 function xLightsOff(){ var b=$('x2Stim'); b.className=''; b.innerHTML=''; }
@@ -4110,6 +4117,7 @@ window.MPA={ id:'levelchrono', name:'Level Chrono', niveles:{ max:SW.MAX,
       hit:function(ms,sube){ swHit(ms,sube); if(sube && b.N<SW.MAX) dice(b.N+1,0); },
       miss:function(){ swMiss(); if(b.drop) dice(b.N-1,0); else dice(b.N,b.fall?0:b.lf); },
       end:function(){ if(!vivo) return; var r=b.result(); o.fin({lv:r.level, fa:r.fails}); } }, {nonstop:true});
+    b.zona(T); T.style.touchAction='none';
     b.load(o.modo,o.seg,o.nivel); b.F=o.maxf; b.used=o.pasado; b.fails=o.fallos; b.go(!!o.entra);   /* o.entra: le acaba de tocar en Turnos */
     return { quita:function(){ if(!vivo) return; vivo=false; b.stop(); rdsMsgOff(W); }, tam:function(){ b.draw(); }, resta:function(){ return b.over?0:b.left(performance.now()); }, juego:b };
   } } };
