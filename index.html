@@ -408,7 +408,7 @@ if('serviceWorker' in navigator){
           <button class="start-btn rank-btn" ontouchend="event.stopPropagation();" onclick="showRanking()" aria-label="Ranking"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#333333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 13.5v7.5M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3"/></svg></button>
         </div>
       </div>
-  <div class="app-ver" style="margin-top:6px;padding-top:0;">v13</div>
+  <div class="app-ver" style="margin-top:6px;padding-top:0;">v14</div>
   <div id="user-name-bar" style="margin-top:8px;">
     <div style="display:flex;width:200px;gap:0;margin:0 auto;">
       <input id="user-ini-input" type="text" maxlength="3" placeholder="INI"
@@ -631,7 +631,7 @@ function selVal(id){ var b=$(id).querySelector('button.sel'); return b?b.getAttr
    3) SW_BLOQUES: una fila por cada 10 niveles. [primero, cuanto suma cada nivel] o [primero, ultimo], segun se indica.
    4) SW_DESDE: en que nivel empieza cada dificultad suelta. Las grandes van por bloques: 21 esfera pequena, 31 segunda corona,
       41 en orden, 51 parpadeo, 61 tramo rapido y tramo lento, 71 orden al reves. */
-const SW_LV=3, SW_AJUSTE={margen:1, velocidad:1}, SW_NIVEL={43:{aguja:'v'}};   /* 43: con el tope habia que esperar demasiado a una marca */
+const SW_LV=4, SW_AJUSTE={margen:1, velocidad:1}, SW_NIVEL={43:{aguja:'v'}, 72:{aguja:'z'}};   /* con el tope habia que esperar demasiado a una marca */
 const SW_BLOQUES=[
  /* negras: [primero, suma]   rojas: del 1.er al 10.o nivel   aguja en grados/s: [primero, suma]   segundos para acertar: [primero, ultimo] */
  {negras:[3,.55], rojas:[0,0,0,0,0,0,0,0,0,0], aguja:[110,5], tiempo:[.110,.080]},   /* 1-10 */
@@ -644,7 +644,10 @@ const SW_BLOQUES=[
  {negras:[7,.4],  rojas:[3,3,3,3,3,3,3,3,3,3], aguja:[134,3], tiempo:[.072,.058]}];  /* 71-80 */
 /* rojasPegadas: cada roja va pegada a una negra (Rds, 30-12-2026; la del nivel 11, la primera que sale, va suelta). rojaEntreNegras: ademas, a veces negra, roja y negra.
    negrasSeMueven: las negras van y vienen; la roja pegada se mueve con su negra. Rds pidio adelantarlo: antes empezaba en el 26. */
-const SW_DESDE={giro:3, tramoRapido:8, cambioSentido:18, ritmo:26, dosTramos:61, rojasPegadas:12, negrasSeMueven:14, rojaEntreNegras:16, estrechas:17, giroCambia:36, anchosDistintos:46};
+/* GIRO DE LA ESFERA, en grados/s (sin mareo, Rds, 31-12-2026): siempre hacia donde va la aguja y constante. base + suma por nivel (hasta el 50) + hasta varia;
+   con dos coronas, una va a lenta y otra a rapida. */
+const SW_GIRO={base:11, suma:.22, varia:7, lenta:.6, rapida:1.6};
+const SW_DESDE={giro:3, tramoRapido:8, cambioSentido:18, ritmo:26, dosTramos:61, rojasPegadas:12, negrasSeMueven:14, rojaEntreNegras:16, estrechas:17, anchosDistintos:46};
 /* LA AGUJA (idea de Rds, 30-12-2026). z = tramo azul de la esfera donde va mas rapido (desde dosTramos, tambien uno amarillo donde va lenta);
    t = tope azul: al llegar, la aguja cambia de sentido; v = acelera y frena toda ella (antes salia en el 61). Devuelve las letras de cada nivel.
    Para un nivel suelto: SW_NIVEL={30:{aguja:'zt'}} ('' = aguja normal). En los niveles que estrenan otra regla, la aguja va normal. */
@@ -674,7 +677,7 @@ const RULES=[
  ['Marcas','Toca cada marca una sola vez.'],
  ['Zonas rojas','Si tocas una zona roja, bajas de nivel al momento.'],
  ['Esfera pequeña','Sus marcas se tocan sobre ella; las de la grande, en el resto de la pantalla.'],
- ['Segunda corona','La aguja recorre ahora dos coronas, y cada una gira a su ritmo.'],
+ ['Segunda corona','La aguja recorre ahora dos coronas, y una gira más deprisa que la otra.'],
  ['En orden','Toca las marcas por orden: 1, 2, 3...'],
  ['Parpadeo','Las marcas negras aparecen y desaparecen. Siguen ahí aunque no las veas.'],
  ['Tramo rápido y tramo lento','En la parte azul la aguja corre; en la amarilla va despacio.'],
@@ -684,7 +687,6 @@ const MOVE={[SW_DESDE.tramoRapido]:['Tramo rápido','En la parte azul de la esfe
  [SW_DESDE.ritmo]:['La aguja cambia de ritmo','La aguja grande acelera y frena.'],
  [SW_DESDE.negrasSeMueven]:['Marcas en movimiento','Las marcas negras van y vienen, y la roja pegada se mueve con ellas.'],
  [SW_DESDE.rojaEntreNegras]:['Roja entre dos negras','A veces hay una zona roja entre dos marcas negras.'],
- [SW_DESDE.giroCambia]:['Giros cambiantes','Cada corona cambia de sentido por su cuenta.'],
  [SW_DESDE.anchosDistintos]:['Anchos distintos','Unas marcas negras son más estrechas que otras.']};
 /* regla que se estrena en este nivel */
 const news=N=>MOVE[N]||(N>1&&(N-1)%10===0?RULES[(N-1)/10]:null);
@@ -697,23 +699,28 @@ function makeLevel(N,mov){
  const b=Math.floor((N-1)/10),k=(N-1)%10,r=rng(N*7919+(mov==='pendulo'?13:0)),pend=mov==='pendulo',B=SW_BLOQUES[b],D=SW_DESDE,own=SW_NIVEL[N]||{};
  const mg=SW_AJUSTE.margen*(own.margen||1), vel=SW_AJUSTE.velocidad*(own.velocidad||1);
  const n=Math.round(B.negras[0]+k*B.negras[1]), forb=B.rojas[k], wn=(B.aguja[0]+k*B.aguja[1])*vel, w=(B.tiempo[0]+(B.tiempo[1]-B.tiempo[0])*k/9)*mg;
- const big=b>=3?2:1, sub=b>=2, dir=r()<.5?-1:1, rings=[], marks=[];
+ const big=b>=3?2:1, sub=b>=2, own2=own.aguja!=null?own.aguja:swAguja(N,!!news(N)), tope=!pend&&own2.includes('t'), rings=[], marks=[];
+ /* SIN MAREO (Rds, 31-12-2026): la esfera gira siempre hacia el mismo lado que la aguja, despacio y a velocidad constante, sin vaivenes. Con dos coronas,
+    las dos hacia ese lado, una lenta y otra rapida. Con tope la aguja va y viene, asi que la esfera se queda quieta: si no, iria al reves la mitad del tiempo.
+    Los r() que sobran se siguen pidiendo para que las marcas caigan donde siempre. */
+ const lado=r()<.5;
  for(let i=0;i<big;i++){
-  const sp=pend?34+N*.3+r()*8:N<D.giro?0:14+Math.min(N,50)*.4+r()*8, s=(i?-dir:dir)*sp;
-  const osc=N>5&&(N+i)%3===0; /* a ratos frena y cambia de sentido */
-  /* desde giroCambia, en dos de cada tres niveles las coronas giran a un lado y a otro, cada una a su ritmo */
-  if(N>=D.giroCambia&&(N<D.giroCambia+5||N%3)){rings.push({w:s*.3,a:(i?-dir:dir)*(62+r()*16),f:.62+r()*.3,p:r()*360});continue}
-  rings.push({w:s,a:osc?38:0,f:osc?1.1+r()*.4:0,p:r()*360});
+  const G=SW_GIRO,q=N<D.giro?0:r()*G.varia,osc=N>5&&(N+i)%3===0,cambia=N>=36&&(N<41||N%3);
+  const w=N<D.giro||tope||pend?0:(G.base+Math.min(N,50)*G.suma+q)*(big>1?((i===1)===lado?G.rapida:G.lenta):1);
+  if(cambia){r();r()}else if(osc)r();
+  rings.push({w,a:0,f:0,p:r()*360});
  }
- /* esfera pequena: tiene su propia aguja, a otra velocidad */
- if(sub)rings.push({sub:true,v:(r()<.5?-1:1)*(92+k*4)*vel,v0:r()*360,w:0,a:0,f:0,p:r()*360});
- const L={N,b,pend,sub,big,wn,P:80,T:TAU*80/(wn*1.2),rings,marks,order:b>=4,blink:b>=5}; if(b>=7)L.rev=true;
- needleRules(L,own.aguja!=null?own.aguja:swAguja(N,!!news(N)));
+ /* la aguja gana lo que gira la esfera (la media, si hay dos): asi llega a las marcas tan deprisa como antes */
+ const giro=rings.reduce((x,R)=>x+R.w,0)/big, wa=wn+giro;
+ /* esfera pequena: tiene su propia aguja, a otra velocidad pero hacia el mismo lado que la grande */
+ if(sub){r();rings.push({sub:true,v:(92+k*4)*vel,v0:r()*360,w:0,a:0,f:0,p:r()*360})}
+ const L={N,b,pend,sub,big,wn:wa,P:80,T:TAU*80/(wn*1.2),rings,marks,order:b>=4,blink:b>=5}; if(b>=7)L.rev=true;
+ needleRules(L,own2);
  const sg=sub?2+(k>4?1:0):0, sf=sub&&k>2?1:0;
  /* cuantas negras y rojas tiene cada corona */
  const cnt=rings.map((R,i)=>{const part=(t,o)=>Math.floor(t/big)+((i+o)%big<t%big?1:0);return R.sub?[sg,sf]:[part(n-sg,0),part(forb-sf,1)]});
  rings.forEach((R,i)=>{
-  const[ng,nf]=cnt[i],m=ng+nf,rel=R.sub?Math.abs(R.v):pend?wn*1.05:Math.abs(wn-R.w);
+  const[ng,nf]=cnt[i],m=ng+nf,rel=R.sub?Math.abs(R.v):pend?wn*1.05:Math.abs(wa-R.w);
   const slim=N>=D.estrechas&&N<D.anchosDistintos&&N%3===2?.72:1; /* niveles con todas las negras mas estrechas */
   const hw=slim*Math.min(R.sub?clamp(rel*w*1.3,12*mg,18*mg):clamp(rel*w,7*mg,13*mg),(360/m-7)/2);
   /* grupos: cada roja va pegada a una negra (NR o RN), a veces entre dos (NRN); el resto de las negras, sueltas */
